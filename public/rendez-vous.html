@@ -259,6 +259,14 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
   var SITE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRjcmZqd3RhdHdtb2tudnp0d291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU0MDExMDYsImV4cCI6MjA5MDk3NzEwNn0.RLX-YXFH-QL-esx8uTf7KjaSOV84MZjwk56itm0BRcw";
   var TZ = "Europe/Paris";
   var $ = function (id) { return document.getElementById(id); };
+  // Visiteur arrivé depuis l'écran de remerciement d'un formulaire instantané Meta
+  // (utm_medium=lead_form) : Meta l'a déjà compté comme lead. À la réservation on
+  // n'envoie donc que « Schedule », sinon la même personne est comptée deux fois.
+  var FROM_LEAD_FORM = false;
+  try {
+    FROM_LEAD_FORM = /[?&]utm_medium=lead_form(&|$)/.test(location.search) || sessionStorage.getItem("bs_lead_form") === "1";
+    if (FROM_LEAD_FORM) sessionStorage.setItem("bs_lead_form", "1");
+  } catch (e) {}
 
   var fmt = function (o) { return new Intl.DateTimeFormat("fr-FR", Object.assign({ timeZone: TZ }, o)); };
   var dayKey = fmt({ year: "numeric", month: "2-digit", day: "2-digit" });
@@ -395,7 +403,8 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
       });
     } catch (e) {}
     try { window.gtag_report_rdv && window.gtag_report_rdv(); } catch (e) {}
-    // Meta : correspondance avancée (le pixel hache email et téléphone) puis Lead + Schedule,
+    // Meta : correspondance avancée (le pixel hache email et téléphone) puis Lead + Schedule
+    // (Schedule seul si la personne vient du formulaire instantané, cf. FROM_LEAD_FORM),
     // avec un identifiant d'événement commun pour dédoublonner un futur envoi serveur.
     try {
       if (window.fbq) {
@@ -403,7 +412,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--ink)}
         var parts = p.name.trim().split(/\s+/);
         fbq("init", "1650601729574589", { em: p.email.toLowerCase(), ph: ph, fn: (parts[0] || "").toLowerCase(), ln: (parts.slice(1).join(" ") || "").toLowerCase() });
         var eid = "rdv-" + j.start + "-" + p.email.toLowerCase();
-        fbq("track", "Lead", { content_name: "Appel de découverte" }, { eventID: eid + "-lead" });
+        if (!FROM_LEAD_FORM) fbq("track", "Lead", { content_name: "Appel de découverte" }, { eventID: eid + "-lead" });
         fbq("track", "Schedule", { content_name: "Appel de découverte" }, { eventID: eid + "-schedule" });
       }
     } catch (e) {}
