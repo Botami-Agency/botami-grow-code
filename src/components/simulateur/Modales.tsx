@@ -112,7 +112,7 @@ export function useFormulaireContact(telephoneObligatoire: boolean) {
         : tente && !EMAIL_VALIDE.test(email.trim())
           ? "Indiquez une adresse e-mail valide."
           : null,
-    telephone: tente && !telOk ? (telVide ? "Indiquez votre numéro pour débloquer le résultat." : "Ce numéro semble incomplet.") : null,
+    telephone: tente && !telOk ? (telVide ? "Indiquez votre numéro pour débloquer l'audit." : "Ce numéro semble incomplet.") : null,
   };
 
   const contact = (): Contact => ({
@@ -166,10 +166,10 @@ function Modale({ ouverte, onFermer, children, titre }: { ouverte: boolean; onFe
 export function ModalePartage({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
   const [copie, setCopie] = useState(false);
   const lien = `${window.location.origin}/simulateur?utm_source=partage&utm_medium=equipe`;
-  const message = "J'ai testé le simulateur IA de Botami pour notre entreprise. Ça prend 5 minutes, chacun répond de son côté :";
+  const message = "J'ai fait l'audit IA gratuit de Botami pour notre entreprise. Ça prend 5 minutes, chacun répond de son côté :";
   const options = [
     { label: "WhatsApp", icone: MessageCircle, href: `https://wa.me/?text=${encodeURIComponent(`${message} ${lien}`)}` },
-    { label: "E-mail", icone: Mail, href: `mailto:?subject=${encodeURIComponent("Le simulateur IA de Botami")}&body=${encodeURIComponent(`${message}\n${lien}`)}` },
+    { label: "E-mail", icone: Mail, href: `mailto:?subject=${encodeURIComponent("L'audit IA gratuit de Botami")}&body=${encodeURIComponent(`${message}\n${lien}`)}` },
     { label: "LinkedIn", icone: Linkedin, href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(lien)}` },
   ];
   const copier = async () => {
@@ -184,7 +184,7 @@ export function ModalePartage({ ouverte, onFermer }: { ouverte: boolean; onFerme
   return (
     <Modale ouverte={ouverte} onFermer={onFermer} titre="Inviter l'équipe">
       <div className="p-7 pr-14">
-        <p className="font-display font-semibold text-[24px] leading-tight text-ink">Faites passer le test à votre équipe</p>
+        <p className="font-display font-semibold text-[24px] leading-tight text-ink">Faites passer l'audit à votre équipe</p>
         <p className="mt-2 text-[15px] text-n-700">
           Chacun répond de son côté. Là où vos réponses divergent, il y a souvent quelque chose à regarder.
         </p>

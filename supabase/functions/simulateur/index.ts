@@ -4,16 +4,26 @@
 //   "analyse-contenu" lecture de 1 à 3 pages (Firecrawl si relié) puis extraction par IA ;
 //   "lookup"          les deux à la fois (compatibilité avec la première version de la page) ;
 //   "nommer-projet"   nom court de l'outil idéal (« générateur de devis »), repris en tête du lead ;
-//   "verifier-email", "verifier-site", "envoyer-resultat" (e-mail du résultat au prospect).
+//   "audit"           audit IA tâche par tâche (verdict, contrôle humain, fourchette d'heures) ;
+//   "envoyer-audit"   e-mail de l'audit au prospect, une fois le lead enregistré ;
+//   "verifier-email", "verifier-site", "envoyer-resultat" (ancien e-mail du résultat, gardé le temps de publier la page).
 // Le lead lui-même est enregistré côté navigateur dans la table leads (comme les autres formulaires).
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { avecDelai, lectureContenu, lectureTechnique, nommerProjet } from "./lecture-site.ts";
+import { redigerAudit } from "./audit.ts";
+import { auditDeRepli, calculerAudit, lireEntree, nettoyerAudit, texteSur } from "./audit-regles.ts";
+import { htmlAudit } from "./email-audit.ts";
 
 const BOOKING_URL = "https://calendly.com/elias-botami-agency/30min";
 const EMAIL_FROM = "Botami <contact@botami-agency.com>";
 // Garde-fou de coût : au-delà, l'analyse du contenu se fait sans Firecrawl pour cette adresse IP.
 const LIMITE_ANALYSES = { max: 12, fenetreMs: 10 * 60 * 1000 };
+// Au-delà, l'audit est rédigé sans IA (repli déterministe) pour cette adresse IP.
+const LIMITE_AUDITS = { max: 6, fenetreMs: 10 * 60 * 1000 };
+// E-mails d'audit : par adresse IP et par destinataire.
+const LIMITE_EMAILS_IP = { max: 4, fenetreMs: 30 * 60 * 1000 };
+const LIMITE_EMAILS_DESTINATAIRE = { max: 2, fenetreMs: 30 * 60 * 1000 };
 
 type Json = Record<string, unknown>;
 type EtapeTrace = { id: string; label: string; status: "ok" | "vide" | "erreur"; ms: number };
@@ -178,20 +188,23 @@ async function chronometrer<T>(trace: EtapeTrace[], id: string, label: string, t
 }
 
 /* ---------- Garde-fou de coût (mémoire de l'instance, approximatif mais suffisant) ---------- */
-const analysesParIp = new Map<string, number[]>();
+const compteurs = new Map<string, number[]>();
 
 function adresseIp(req: Request) {
   return (req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "inconnue").split(",")[0].trim();
 }
 
-function tropDAnalyses(ip: string) {
+/** Compte un appel de plus pour `cle` et dit si la limite est dépassée. */
+function depasse(cle: string, limite: { max: number; fenetreMs: number }) {
   const maintenant = Date.now();
-  const recentes = (analysesParIp.get(ip) ?? []).filter((t) => maintenant - t < LIMITE_ANALYSES.fenetreMs);
+  const recentes = (compteurs.get(cle) ?? []).filter((t) => maintenant - t < limite.fenetreMs);
   recentes.push(maintenant);
-  analysesParIp.set(ip, recentes);
-  if (analysesParIp.size > 5000) analysesParIp.clear();
-  return recentes.length > LIMITE_ANALYSES.max;
+  compteurs.set(cle, recentes);
+  if (compteurs.size > 10000) compteurs.clear();
+  return recentes.length > limite.max;
 }
+
+const tropDAnalyses = (ip: string) => depasse(`analyse:${ip}`, LIMITE_ANALYSES);
 
 /* ---------- E-mail du résultat ---------- */
 const echapper = (s: string) =>
@@ -211,21 +224,7 @@ async function envoyerResultat(body: Json) {
   const potentiel = Math.min(100, nombre(r.potentielRestant));
   if (!email.includes("@")) return { envoye: false, raison: "email" };
 
-  // Garde-fou anti-relais : le lead doit avoir été enregistré il y a moins de 30 minutes.
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const depuis = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-  const { data: lignes } = await admin
-    .from("leads")
-    .select("id")
-    .eq("email", email)
-    .eq("source_route", "/simulateur")
-    .gte("created_at", depuis)
-    .limit(1);
-  if (!lignes?.length) return { envoye: false, raison: "lead introuvable" };
-
-  const cleLovable = Deno.env.get("LOVABLE_API_KEY");
-  const cleResend = Deno.env.get("RESEND_API_KEY");
-  if (!cleLovable || !cleResend) return { envoye: false, raison: "clés" };
+  if (!(await leadRecent(email))) return { envoye: false, raison: "lead introuvable" };
 
   const ligne = (titre: string, valeur: string) =>
     `<tr><td style="padding:10px 0;color:#6B7280;font-size:14px">${titre}</td><td style="padding:10px 0;text-align:right;font-weight:600;font-size:16px">${valeur}</td></tr>`;
@@ -245,6 +244,27 @@ async function envoyerResultat(body: Json) {
     <p style="color:#6B7280;font-size:13px">L'équipe Botami Software</p>
   </div>`;
 
+  return { envoye: await envoyerEmail(email, "Votre résultat du simulateur IA — Botami", html) };
+}
+
+/** Garde-fou anti-relais : le lead doit avoir été enregistré il y a moins de 30 minutes. */
+async function leadRecent(email: string) {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const depuis = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data: lignes } = await admin
+    .from("leads")
+    .select("id")
+    .eq("email", email)
+    .eq("source_route", "/simulateur")
+    .gte("created_at", depuis)
+    .limit(1);
+  return !!lignes?.length;
+}
+
+async function envoyerEmail(email: string, sujet: string, html: string) {
+  const cleLovable = Deno.env.get("LOVABLE_API_KEY");
+  const cleResend = Deno.env.get("RESEND_API_KEY");
+  if (!cleLovable || !cleResend) return false;
   const res = await fetch("https://connector-gateway.lovable.dev/resend/emails", {
     method: "POST",
     headers: {
@@ -252,15 +272,29 @@ async function envoyerResultat(body: Json) {
       Authorization: `Bearer ${cleLovable}`,
       "X-Connection-Api-Key": cleResend,
     },
-    body: JSON.stringify({
-      from: EMAIL_FROM,
-      to: [email],
-      subject: "Votre résultat du simulateur IA — Botami",
-      html,
-    }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [email], subject: sujet, html }),
   });
-  if (!res.ok) console.error("envoyer-resultat:", res.status, await res.text());
-  return { envoye: res.ok };
+  if (!res.ok) console.error("simulateur e-mail:", res.status, await res.text());
+  return res.ok;
+}
+
+async function envoyerAudit(body: Json, ip: string) {
+  const email = texte(body?.email, 160).toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { envoye: false, raison: "email" };
+  if (depasse(`email-ip:${ip}`, LIMITE_EMAILS_IP) || depasse(`email-a:${email}`, LIMITE_EMAILS_DESTINATAIRE)) {
+    return { envoye: false, raison: "limite" };
+  }
+  if (!(await leadRecent(email))) return { envoye: false, raison: "lead introuvable" };
+
+  // L'audit revient du navigateur : il repasse par les mêmes règles que la réponse de l'IA.
+  const entree = lireEntree(body?.entree);
+  if (!entree.taches.length) return { envoye: false, raison: "audit vide" };
+  const brut = body?.audit ? nettoyerAudit(body.audit, entree) : auditDeRepli(entree);
+  const audit = calculerAudit(brut, entree);
+  const prenom = texteSur(body?.prenom, 40);
+  const entreprise = texteSur(body?.entreprise, 80);
+  const sujet = `Votre audit IA${entreprise ? ` — ${entreprise}` : ""}`;
+  return { envoye: await envoyerEmail(email, sujet, htmlAudit(audit, prenom, entreprise, BOOKING_URL)) };
 }
 
 Deno.serve(async (req) => {
@@ -307,6 +341,18 @@ Deno.serve(async (req) => {
         ...(avecContenu ? { site } : {}),
         trace,
       });
+    }
+
+    if (action === "audit") {
+      const entree = lireEntree(body?.entree);
+      if (!entree.taches.length) return json({ audit: null });
+      // Garde-fou de coût : au-delà de la limite, audit de repli sans appel à l'IA.
+      if (depasse(`audit:${adresseIp(req)}`, LIMITE_AUDITS)) return json({ audit: auditDeRepli(entree) });
+      return json({ audit: await redigerAudit(entree, body?.contexte) });
+    }
+
+    if (action === "envoyer-audit") {
+      return json(await envoyerAudit(body, adresseIp(req)));
     }
 
     if (action === "verifier-email") {

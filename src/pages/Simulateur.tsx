@@ -1,6 +1,6 @@
 /**
  * Simulateur IA — /simulateur et /simulateur/merci.
- * Accueil → 10 questions (avec analyse du registre et du site) → mur de contact → résultat.
+ * Accueil → 10 questions (avec analyse du registre et du site) → mur de contact → audit IA.
  * Filet : état gardé en session (un rechargement ne fait pas perdre les réponses).
  */
 import { useCallback, useEffect, useRef } from "react";
@@ -59,6 +59,7 @@ const Simulateur = () => {
     ecran = (
       <Resultat
         p={p}
+        maj={maj}
         onDeverrouille={(contact) => {
           maj({ contact, ecran: "resultat" });
           navigate("/simulateur/merci");
@@ -79,8 +80,8 @@ const Simulateur = () => {
   return (
     <div className="bg-cream text-ink">
       <SEO
-        title="Simulateur IA gratuit — mesurez le potentiel de l'IA pour votre entreprise | Botami Software"
-        description="10 questions, 5 minutes : les heures que votre équipe peut récupérer, l'économie en euros et le coût de vos outils actuels sur 3 ans. Gratuit."
+        title="Audit IA gratuit — les tâches à confier à l'IA dans votre entreprise | Botami Software"
+        description="10 questions, 5 minutes : pour chaque tâche, ce qu'on peut automatiser, ce qu'on garde humain, le contrôle à prévoir et le temps en jeu. Gratuit, reçu par e-mail."
         canonical="/simulateur"
         noindex={pathname.endsWith("/merci")}
       />

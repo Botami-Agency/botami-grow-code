@@ -3,6 +3,7 @@
  * de page ne fait rien perdre. Rien n'est envoyé au serveur avant le contact.
  */
 import { useCallback, useEffect, useState } from "react";
+import type { AuditBrut } from "../../../supabase/functions/simulateur/audit-regles";
 import type { BudgetId, FreinId, OutilId, PoleId, StatutId, TailleId } from "./donnees";
 
 export type EcranId =
@@ -164,6 +165,10 @@ export interface Parcours {
   outilIdeal: string;
   /** Nom court de l'outil idéal, donné par l'IA (« générateur de devis »). Repris en tête du lead. */
   projetNom?: string | null;
+  /** Audit IA nettoyé, gardé en session avec l'empreinte des réponses qui l'ont produit. */
+  audit?: AuditBrut | null;
+  auditCle?: string | null;
+  auditEnvoye?: boolean;
   contact: Contact | null;
   rappel: Contact | null;
   utm: Record<string, string>;
@@ -211,6 +216,9 @@ export function nouveauParcours(): Parcours {
     freins: [],
     outilIdeal: "",
     projetNom: null,
+    audit: null,
+    auditCle: null,
+    auditEnvoye: false,
     contact: null,
     rappel: null,
     utm: lireUtm(),
