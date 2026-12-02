@@ -24,6 +24,7 @@ import {
   type PoleId,
 } from "@/lib/simulateur/donnees";
 import { analyseContenu, analyseRapide, nommerProjet, verifierSite } from "@/lib/simulateur/api";
+import { chargerAudit } from "@/lib/simulateur/audit";
 import { registrePlausible, trouvaillesSite, type EcranId, type LectureSite, type Parcours, type ResultatLookup } from "@/lib/simulateur/parcours";
 import { ArrowRightIcon } from "@/components/home/atoms";
 import { cn } from "@/lib/utils";
@@ -734,12 +735,13 @@ export function Q10({ p, maj, aller }: PropsQuestion) {
   const actif = p.outilIdeal.trim().length >= 5;
   const suivant = () => {
     if (!actif) return;
-    // Nom court du projet pour le CRM, demandé en arrière-plan pendant que le visiteur lit son résultat.
+    // En arrière-plan pendant que le visiteur remplit le mur de contact : l'audit, et le nom court du projet pour le CRM.
+    void chargerAudit(p);
     if (!p.projetNom) nommerProjet(p.outilIdeal, p.secteur).then((projetNom) => projetNom && maj({ projetNom }));
     aller("resultat");
   };
   return (
-    <Question numero={10} precedent={() => aller("q9")} actif={actif} suivant={suivant} libelle="Je découvre mon résultat">
+    <Question numero={10} precedent={() => aller("q9")} actif={actif} suivant={suivant} libelle="Je découvre mon audit">
       <TitreQuestion
         numero={10}
         surtitre="Question 10 · la dernière"

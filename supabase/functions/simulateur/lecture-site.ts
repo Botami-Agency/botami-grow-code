@@ -397,16 +397,25 @@ Règles :
 - N'invente rien : chaque information vient du contenu fourni.
 - Si le contenu est vide ou illisible, renvoie {}.`;
 
-export async function demanderIA(contenu: string, consigne = CONSIGNE): Promise<{ objet: Json; modele: string }> {
+/**
+ * `modeles` : liste propre à une consigne (l'audit demande un modèle plus solide), sans mémoriser le modèle retenu.
+ * `delaiParModeleMs` : laisse du temps au modèle suivant si le premier traîne.
+ */
+export async function demanderIA(
+  contenu: string,
+  consigne = CONSIGNE,
+  opts: { delaiMs?: number; delaiParModeleMs?: number; modeles?: string[] } = {},
+): Promise<{ objet: Json; modele: string }> {
   const cle = Deno.env.get("LOVABLE_API_KEY");
   if (!cle) throw new Error("LOVABLE_API_KEY manquant");
   const debut = Date.now();
-  const ordre = modeleRetenu ? [modeleRetenu, ...MODELES.filter((m) => m !== modeleRetenu)] : MODELES;
+  const delaiTotal = opts.delaiMs ?? DELAI_IA_MS;
+  const ordre = opts.modeles ?? (modeleRetenu ? [modeleRetenu, ...MODELES.filter((m) => m !== modeleRetenu)] : MODELES);
   for (const modele of ordre) {
-    const reste = DELAI_IA_MS - (Date.now() - debut);
+    const reste = delaiTotal - (Date.now() - debut);
     if (reste < 2500) break;
     try {
-      const reponse = await avecDelai(reste, (signal) =>
+      const reponse = await avecDelai(Math.min(reste, opts.delaiParModeleMs ?? reste), (signal) =>
         fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
           method: "POST",
           signal,
@@ -427,7 +436,7 @@ export async function demanderIA(contenu: string, consigne = CONSIGNE): Promise<
       const data = await reponse.json();
       const brut: string = data?.choices?.[0]?.message?.content ?? "";
       const objet = JSON.parse(brut.slice(brut.indexOf("{"), brut.lastIndexOf("}") + 1));
-      modeleRetenu = modele;
+      if (!opts.modeles) modeleRetenu = modele;
       return { objet, modele };
     } catch (e) {
       console.error(`simulateur ia ${modele}:`, String(e));
