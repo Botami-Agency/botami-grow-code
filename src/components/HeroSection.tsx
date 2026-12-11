@@ -1,5 +1,5 @@
 import { home } from "@/content/home";
-import { PricingPill, SecNum, StatItem } from "@/components/home/atoms";
+import { Btn, PricingPill, SecNum, StatItem } from "@/components/home/atoms";
 
 const HeroSection = () => {
   const c = home.hero;
@@ -15,19 +15,22 @@ const HeroSection = () => {
         <div className="mt-7 sm:mt-8 grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-10 lg:gap-16 items-end">
           {/* Colonne gauche : H1 + subline + pricing pill */}
           <div>
-            <h1 className="font-display font-bold tracking-[-0.04em] text-ink leading-[0.94] text-[clamp(48px,9vw,104px)] bo-text-balance">
+            <h1 className="font-display font-bold tracking-[-0.04em] text-ink leading-[0.98] text-[clamp(36px,6.5vw,76px)] bo-text-balance">
               {c.h1.before}
               <span className="bo-ital">{c.h1.ital}</span>
               <br />
               {c.h1.after}
             </h1>
             {c.subline && (
-              <p className="mt-6 sm:mt-7 font-display font-normal text-n-700 leading-[1.15] tracking-[-0.02em] text-[clamp(20px,3.5vw,32px)] max-w-[680px]">
+              <p className="mt-5 sm:mt-6 font-display font-normal text-n-700 leading-[1.15] tracking-[-0.02em] text-[clamp(17px,2.6vw,26px)] max-w-[680px]">
                 {c.subline}
               </p>
             )}
+            <div className="mt-7 sm:mt-8">
+              <Btn href="#contact">{home.header.ctaLabel}</Btn>
+            </div>
             <PricingPill
-              className="mt-10 sm:mt-12"
+              className="mt-7 sm:mt-8"
               before={c.pricingPill.text}
               strong1={c.pricingPill.strong1}
               mid={c.pricingPill.mid}
